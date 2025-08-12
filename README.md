@@ -251,5 +251,3 @@ For Lookout API issues, contact Lookout Support through your organization's supp
 - Production-ready error handling and logging
 
 ---
-
-**⚡ This package replaces any previous implementations using outdated PyPI packages that are incompatible with current Lookout API versions.**
