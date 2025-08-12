@@ -1,0 +1,80 @@
+[Unit]
+Description=Lookout MRA to Filebeat Integration Service
+Documentation=https://github.com/your-org/lookout-filebeat-package
+After=network.target network-online.target
+Wants=network-online.target
+Requires=filebeat.service
+
+[Service]
+Type=simple
+User=lookout
+Group=lookout
+Restart=always
+RestartSec=10
+
+# Working directory
+WorkingDirectory=/opt/lookout-filebeat-package
+
+# Environment
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=/opt/lookout-filebeat-package/config/.env
+
+# Command to run
+ExecStart=/usr/bin/python3 /opt/lookout-filebeat-package/src/lookout_filebeat_integrated.py --continuous
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=lookout-integration
+
+# Security settings
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/lookout-filebeat-package/logs
+ReadOnlyPaths=/opt/lookout-filebeat-package
+
+# Resource limits
+LimitNOFILE=65536
+MemoryMax=512M
+
+# Health check
+ExecReload=/bin/kill -HUP $MAINPID
+KillMode=mixed
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target
+
+# Installation Instructions:
+# ========================
+#
+# 1. Create service user:
+# sudo useradd -r -s /bin/false -d /opt/lookout-filebeat-package lookout
+#
+# 2. Install package:
+# sudo mkdir -p /opt/lookout-filebeat-package
+# sudo cp -r lookout-filebeat-package/* /opt/lookout-filebeat-package/
+# sudo chown -R lookout:lookout /opt/lookout-filebeat-package
+# sudo chmod 600 /opt/lookout-filebeat-package/config/.env
+#
+# 3. Create log directory:
+# sudo mkdir -p /opt/lookout-filebeat-package/logs
+# sudo chown lookout:lookout /opt/lookout-filebeat-package/logs
+#
+# 4. Install Python dependencies:
+# sudo -u lookout pip3 install --user requests python-dateutil
+#
+# 5. Install and enable service:
+# sudo cp examples/systemd.service /etc/systemd/system/lookout-integration.service
+# sudo systemctl daemon-reload
+# sudo systemctl enable lookout-integration.service
+# sudo systemctl start lookout-integration.service
+#
+# 6. Monitor service:
+# sudo systemctl status lookout-integration.service
+# sudo journalctl -u lookout-integration.service -f
+#
+# 7. Test configuration:
+# sudo -u lookout /usr/bin/python3 /opt/lookout-filebeat-package/src/lookout_filebeat_integrated.py --test-only

@@ -1,0 +1,147 @@
+version: '3.8'
+
+services:
+  lookout-integration:
+    image: python:3.11-slim
+    container_name: lookout-filebeat-integration
+    restart: unless-stopped
+    
+    working_dir: /app
+    
+    volumes:
+      - ../src:/app/src:ro
+      - ../config:/app/config:ro
+      - lookout-logs:/app/logs
+      - ./docker.env:/app/.env:ro
+    
+    environment:
+      # Load from .env file
+      - PYTHONUNBUFFERED=1
+      - LOG_FILE=/app/logs/lookout_integration.log
+    
+    command: >
+      sh -c "
+        pip install --no-cache-dir requests python-dateutil &&
+        cd /app &&
+        python3 src/lookout_filebeat_integrated.py --continuous
+      "
+    
+    networks:
+      - elk-network
+    
+    depends_on:
+      - filebeat
+    
+    healthcheck:
+      test: ["CMD", "python3", "src/lookout_filebeat_integrated.py", "--test-only"]
+      interval: 5m
+      timeout: 30s
+      retries: 3
+      start_period: 30s
+    
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "3"
+
+  # Example Filebeat service (optional - use your existing Filebeat)
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:8.11.0
+    container_name: filebeat
+    restart: unless-stopped
+    
+    volumes:
+      - ./filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - filebeat-data:/usr/share/filebeat/data
+      - lookout-logs:/var/log/lookout:ro
+    
+    environment:
+      - ELASTICSEARCH_HOST=elasticsearch:9200
+      - KIBANA_HOST=kibana:5601
+    
+    networks:
+      - elk-network
+    
+    ports:
+      - "9000:9000"  # TCP input port for Lookout integration
+    
+    depends_on:
+      - elasticsearch
+
+  # Example Elasticsearch service (optional - use your existing Elasticsearch)
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    container_name: elasticsearch
+    restart: unless-stopped
+    
+    environment:
+      - node.name=elasticsearch
+      - cluster.name=es-docker-cluster
+      - discovery.type=single-node
+      - bootstrap.memory_lock=true
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+      - xpack.security.enabled=false
+    
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+    
+    ports:
+      - "9200:9200"
+    
+    networks:
+      - elk-network
+
+  # Example Kibana service (optional - use your existing Kibana)
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.11.0
+    container_name: kibana
+    restart: unless-stopped
+    
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    
+    ports:
+      - "5601:5601"
+    
+    networks:
+      - elk-network
+    
+    depends_on:
+      - elasticsearch
+
+networks:
+  elk-network:
+    driver: bridge
+
+volumes:
+  lookout-logs:
+    driver: local
+  filebeat-data:
+    driver: local
+  elasticsearch-data:
+    driver: local
+
+---
+
+# Additional configurations you'll need:
+
+# 1. Create docker.env file with your settings:
+# LOOKOUT_APPLICATION_KEY=your_key_here
+# LOOKOUT_ENTERPRISE=YourCompanyName
+# FILEBEAT_HOST=filebeat
+# FILEBEAT_PORT=9000
+
+# 2. Create filebeat.yml configuration:
+# See filebeat-docker.yml example in this directory
+
+# 3. Run the stack:
+# docker-compose up -d
+
+# 4. Monitor logs:
+# docker-compose logs -f lookout-integration
